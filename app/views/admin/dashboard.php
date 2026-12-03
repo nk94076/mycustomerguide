@@ -1,4 +1,4 @@
-<?php if (($demo = demo_count()) > 0): ?>
+<?php if (can('admin') && ($demo = demo_count()) > 0): ?>
 <div class="a-banner">
   <div><b>⚠️ <?= $demo ?> demo posts are still live.</b> They use sample products and sample reader reviews — delete them before Google indexes your site.</div>
   <form method="post" action="<?= aurl('remove_demo') ?>" onsubmit="return confirm('Delete all demo reviews, guides and their comments? Your own posts and pages stay.')">
@@ -6,10 +6,17 @@
   </form>
 </div>
 <?php endif; ?>
-<?php if (!setting('google_verification') || !setting('ga4_id', config('ga4_id'))): ?>
+<?php if (can('admin') && (!setting('google_verification') || !setting('ga4_id', config('ga4_id')))): ?>
 <div class="a-banner" style="background:#eef2ff;border-color:#c7d2fe;color:#312e81">
   <div><b>🔍 SEO setup pending:</b> <?= !setting('google_verification') ? 'Search Console not verified. ' : '' ?><?= !setting('ga4_id', config('ga4_id')) ? 'GA4 not connected.' : '' ?></div>
   <a class="a-btn" href="<?= aurl('settings') ?>">Open Settings →</a>
+</div>
+<?php endif; ?>
+<?php if (can('analytics')): $mini = row('SELECT COUNT(DISTINCT visitor, day) AS v7, SUM(day = CURDATE()) AS views_today, COUNT(DISTINCT IF(day = CURDATE(), visitor, NULL)) AS today FROM pageviews WHERE day >= CURDATE() - INTERVAL 6 DAY'); $live = (int)val('SELECT COUNT(DISTINCT visitor) FROM pageviews WHERE ts >= NOW() - INTERVAL 30 MINUTE'); ?>
+<div class="a-stats">
+  <a class="a-stat" href="<?= aurl('analytics', ['days' => 1]) ?>"><b><?= (int)$mini['today'] ?></b><span>Visitors today · <?= $live ?> online now</span></a>
+  <a class="a-stat" href="<?= aurl('analytics', ['days' => 7]) ?>"><b><?= (int)$mini['v7'] ?></b><span>Visitors last 7 days</span></a>
+  <a class="a-stat" href="<?= aurl('analytics') ?>"><b>📈</b><span>Open full analytics →</span></a>
 </div>
 <?php endif; ?>
 <div class="a-stats">

@@ -46,6 +46,10 @@ try {
             search_page();
             break;
 
+        case $path === 't' && $method === 'POST':
+            track_hit();
+            break;
+
         case $path === 'subscribe' && $method === 'POST':
             subscribe_action();
             break;

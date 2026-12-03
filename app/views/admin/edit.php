@@ -91,17 +91,21 @@ $pubAt = !empty($p['published_at']) ? date('Y-m-d\TH:i', strtotime($p['published
         <select name="type" id="f-type">
           <option value="review" <?= ($p['type'] ?? '') === 'review' ? 'selected' : '' ?>>⭐ Product review</option>
           <option value="article" <?= ($p['type'] ?? '') === 'article' ? 'selected' : '' ?>>📘 Guide / article</option>
-          <option value="page" <?= ($p['type'] ?? '') === 'page' ? 'selected' : '' ?>>📄 Page (About, Contact…)</option>
+          <?php if (can('admin')): ?><option value="page" <?= ($p['type'] ?? '') === 'page' ? 'selected' : '' ?>>📄 Page (About, Contact…)</option><?php endif; ?>
         </select>
       </label>
+      <?php if (can('posts.publish')): ?>
       <label class="a-field">Status
         <select name="status">
           <option value="draft" <?= ($p['status'] ?? 'draft') === 'draft' ? 'selected' : '' ?>>Draft</option>
           <option value="published" <?= ($p['status'] ?? '') === 'published' ? 'selected' : '' ?>>Published</option>
         </select>
       </label>
+      <?php else: ?>
+        <p class="a-help">Status: <b><?= e($p['status'] ?? 'draft') ?></b><br>Save your draft — an editor will review and publish it.</p>
+      <?php endif; ?>
       <label class="a-field">Publish date <small>future = scheduled</small><input type="datetime-local" name="published_at" value="<?= e($pubAt) ?>"></label>
-      <label class="a-check hide-page"><input type="checkbox" name="featured" value="1" <?= !empty($p['featured']) ? 'checked' : '' ?>> ⭐ Feature on homepage</label>
+      <?php if (can('posts.publish')): ?><label class="a-check hide-page"><input type="checkbox" name="featured" value="1" <?= !empty($p['featured']) ? 'checked' : '' ?>> ⭐ Feature on homepage</label><?php endif; ?>
       <label class="a-field hide-page">Category
         <select name="category_id">
           <option value="">— None —</option>
@@ -111,7 +115,7 @@ $pubAt = !empty($p['published_at']) ? date('Y-m-d\TH:i', strtotime($p['published
         </select>
       </label>
       <div class="a-save">
-        <button class="a-btn a-btn-primary" type="submit"><?= $isNew ? 'Create' : 'Save changes' ?></button>
+        <button class="a-btn a-btn-primary" type="submit"><?= can('posts.publish') ? ($isNew ? 'Create' : 'Save changes') : 'Save draft' ?></button>
         <a href="<?= aurl('posts') ?>" class="a-btn">Cancel</a>
       </div>
       <?php if (!$isNew): ?><p class="a-sub">Last saved <?= e(nice_date($p['updated_at'] ?? null)) ?> · <?= number_format((int)($p['views'] ?? 0)) ?> views</p><?php endif; ?>

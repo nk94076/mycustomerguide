@@ -3,18 +3,18 @@
 <section class="hero">
   <div class="container hero-inner">
     <div class="hero-copy">
-      <span class="eyebrow">✔ Independent &amp; unbiased</span>
-      <h1>Buy smarter with <span class="grad">honest reviews</span> &amp; expert buying guides</h1>
-      <p class="lead">We research, test and compare products so you don't waste money. Clear ratings, real pros &amp; cons, and the best price — all in one place.</p>
+      <?php if (content('hero_eyebrow') !== ''): ?><span class="eyebrow"><?= e(content('hero_eyebrow')) ?></span><?php endif; ?>
+      <h1><?= highlight(content('hero_title')) ?></h1>
+      <p class="lead"><?= e(content('hero_text')) ?></p>
       <form class="hero-search" action="/search" method="get" role="search">
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
-        <input type="search" name="q" placeholder="Search e.g. earbuds, air fryer, sunscreen…" aria-label="Search reviews">
+        <input type="search" name="q" placeholder="<?= e(content('hero_placeholder')) ?>" aria-label="Search reviews">
         <button class="btn btn-primary" type="submit">Search</button>
       </form>
       <ul class="trust-row">
-        <li><b><?= (int)$reviewCount ?></b> in-depth reviews</li>
+        <?php if ($reviewCount > 0): ?><li><b><?= (int)$reviewCount ?></b> in-depth reviews</li><?php endif; ?>
         <li><b><?= count($categories) ?></b> categories</li>
-        <li><b>100%</b> reader-supported</li>
+        <?php [$t3a, $t3b] = array_pad(array_map('trim', explode('|', content('trust_3'), 2)), 2, ''); if ($t3a !== ''): ?><li><b><?= e($t3a) ?></b> <?= e($t3b) ?></li><?php endif; ?>
       </ul>
     </div>
 
@@ -38,7 +38,7 @@
 <section class="section">
   <div class="container">
     <div class="section-head">
-      <div><h2>Shop by category</h2><p>Find reviews and guides for what you're buying.</p></div>
+      <div><h2><?= e(content('cat_title')) ?></h2><p><?= e(content('cat_text')) ?></p></div>
       <a href="/categories/" class="link-more">All categories →</a>
     </div>
     <div class="cat-grid">
@@ -99,12 +99,9 @@
         </ol>
       </div>
       <div class="widget widget-promise">
-        <h3 class="widget-title">How we review</h3>
+        <h3 class="widget-title"><?= e(content('howwe_title')) ?></h3>
         <ul class="check-list">
-          <li>We research specs, prices &amp; real-user feedback</li>
-          <li>We compare against top alternatives</li>
-          <li>Brands never pay for ratings</li>
-          <li>We update reviews when prices change</li>
+          <?php foreach (lines(content('howwe_items')) as $li): ?><li><?= e($li) ?></li><?php endforeach; ?>
         </ul>
         <a href="/about/" class="link-more">Our review process →</a>
       </div>

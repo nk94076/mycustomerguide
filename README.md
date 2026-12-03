@@ -15,6 +15,11 @@ Custom PHP 8 + MySQL, no framework, no build step. Runs on CloudPanel (Nginx + P
 - **Where to buy** table (multiple stores), FAQ accordion, image alt text, auto WebP + resize on upload
 - **Settings & SEO** page: GA4, Search Console + Bing verification, social profiles (Organization `sameAs`), IndexNow auto-ping on publish
 - Editor: internal-link picker + internal link counter; one-click "Delete demo content"
+- **Users & roles:** Admin (everything), Editor (all posts, comments, analytics), Author (own drafts, editor publishes)
+- **Site content CMS:** homepage hero, trust stat, "how we review", newsletter, footer text, header + footer menus — all editable
+- **Built-in analytics** (cookie-free, cache-safe beacon): visitors, page views, live visitors, channels (Google, social, AI assistants, referral, paid, email), sources, UTM campaigns, top/landing pages, devices, browsers
+- **Google connect:** Search Console (queries, clicks, positions) + GA4 (users, channels, countries, cities) inside the admin via a read-only service account
+- **Custom code:** `<head>`, after `<body>`, and footer code boxes (GTM, Meta Pixel, AdSense, Clarity…)
 - Database upgrades run automatically after `git pull` (`app/migrations.php`)
 - Spam protection without cookies on public pages (signed form token + honeypot + rate limit), CSRF on admin, safe image uploads
 

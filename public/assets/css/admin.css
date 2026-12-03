@@ -186,3 +186,27 @@ code { background: var(--bs); padding: 1px 5px; border-radius: 4px; font-size: .
 .a-modal-list button:hover { background: var(--bs); }
 .a-modal-list small { color: var(--mut); text-transform: capitalize; }
 @media (max-width: 1100px) { .a-grid-even { grid-template-columns: 1fr; } }
+.role-admin { background: #fee2e2; color: #b91c1c; }
+.role-editor { background: #e0e7ff; color: #4338ca; }
+.role-author { background: #ecfccb; color: #4d7c0f; }
+.a-mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace !important; font-size: 13px !important; }
+.a-code-sm { min-height: 140px; border-radius: 9px; }
+.a-steps { padding-left: 20px; margin: 0 0 12px; }
+.a-steps li { margin-bottom: 8px; line-height: 1.55; }
+.a-grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; align-items: start; }
+.a-chart { width: 100%; height: auto; display: block; }
+.a-live { margin-left: auto; display: inline-flex; align-items: center; gap: 8px; font-weight: 600; color: var(--ok); background: #f0fdf4; padding: 6px 14px; border-radius: 99px; border: 1px solid #bbf7d0; }
+.a-live .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--ok); animation: pulse 1.6s infinite; }
+@keyframes pulse { 0% { box-shadow: 0 0 0 0 rgba(22,163,74,.5); } 70% { box-shadow: 0 0 0 8px rgba(22,163,74,0); } 100% { box-shadow: 0 0 0 0 rgba(22,163,74,0); } }
+.a-stat b small { font-size: .8rem; font-weight: 700; margin-left: 4px; }
+.a-stat .up { color: var(--ok); } .a-stat .down { color: var(--bad); }
+.a-barrow { position: relative; display: flex; justify-content: space-between; align-items: center; padding: 8px 10px; margin-bottom: 6px; border-radius: 8px; overflow: hidden; font-size: .92rem; }
+.a-barrow > * { position: relative; z-index: 1; }
+.a-barrow i { position: absolute; left: 0; top: 0; bottom: 0; background: var(--bs); z-index: 0; border-radius: 8px; }
+.a-barrow b small { color: var(--mut); font-weight: 500; margin-left: 4px; }
+.a-kv { display: flex; justify-content: space-between; gap: 10px; padding: 7px 0; border-bottom: 1px solid var(--line); font-size: .9rem; }
+.a-kv span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.a-kv:last-child { border-bottom: 0; }
+.a-pad-h { padding: 18px 20px 4px; }
+.a-section-title { margin: 28px 0 14px; font-size: 1.15rem; }
+@media (max-width: 1100px) { .a-grid-3 { grid-template-columns: 1fr; } }

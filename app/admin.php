@@ -7,7 +7,7 @@ function admin_user(): ?array
 {
     static $user = false;
     if ($user === false) {
-        $user = !empty($_SESSION['uid']) ? row('SELECT id, name, email, bio FROM users WHERE id = ?', [$_SESSION['uid']]) : null;
+        $user = !empty($_SESSION['uid']) ? row('SELECT id, name, email, bio, role FROM users WHERE id = ? AND is_active = 1', [$_SESSION['uid']]) : null;
     }
     return $user;
 }
@@ -19,6 +19,35 @@ function require_admin(): array
         redirect('/admin/?a=login');
     }
     return $u;
+}
+
+const ROLE_PERMS = [
+    'admin'  => ['*'],
+    'editor' => ['posts.all', 'posts.publish', 'categories', 'comments', 'messages', 'subscribers', 'analytics'],
+    'author' => [],
+];
+
+const ROLE_LABELS = [
+    'admin'  => 'Admin — full access',
+    'editor' => 'Editor — all posts, comments, analytics',
+    'author' => 'Author — writes own drafts (editor publishes)',
+];
+
+function can(string $perm): bool
+{
+    $u = admin_user();
+    if (!$u) return false;
+    $perms = ROLE_PERMS[$u['role'] ?? 'author'] ?? [];
+    return in_array('*', $perms, true) || in_array($perm, $perms, true);
+}
+
+function require_perm(string $perm): void
+{
+    if (!can($perm)) {
+        http_response_code(403);
+        flash('You do not have permission for that page.', 'error');
+        redirect(aurl('dashboard'));
+    }
 }
 
 function aurl(string $action, array $params = []): string
@@ -69,6 +98,16 @@ function admin_route(string $action): void
         verify_csrf();
     }
 
+    $guards = [
+        'categories' => 'categories', 'comments' => 'comments', 'messages' => 'messages',
+        'subscribers' => 'subscribers', 'analytics' => 'analytics',
+        'settings' => 'admin', 'remove_demo' => 'admin', 'users' => 'admin', 'user_edit' => 'admin',
+        'content' => 'admin', 'code' => 'admin', 'google' => 'admin',
+    ];
+    if (isset($guards[$action])) {
+        require_perm($guards[$action]);
+    }
+
     switch ($action) {
         case 'login':       admin_login(); break;
         case 'logout':      admin_logout(); break;
@@ -85,6 +124,12 @@ function admin_route(string $action): void
         case 'settings':    admin_settings(); break;
         case 'link_search': admin_link_search(); break;
         case 'remove_demo': admin_remove_demo(); break;
+        case 'users':       admin_users(); break;
+        case 'user_edit':   admin_user_edit(); break;
+        case 'content':     admin_content(); break;
+        case 'code':        admin_code(); break;
+        case 'analytics':   admin_analytics(); break;
+        case 'google':      admin_google(); break;
         default:
             http_response_code(404);
             admin_view('notfound');
@@ -107,10 +152,11 @@ function admin_login(): void
         if (count($attempts) >= 5) {
             $error = 'Too many failed attempts. Please wait 15 minutes.';
         } else {
-            $u = row('SELECT * FROM users WHERE email = ?', [$email]);
+            $u = row('SELECT * FROM users WHERE email = ? AND is_active = 1', [$email]);
             if ($u && password_verify((string)($_POST['password'] ?? ''), $u['password_hash'])) {
                 session_regenerate_id(true);
                 $_SESSION['uid'] = (int)$u['id'];
+                q('UPDATE users SET last_login = NOW() WHERE id = ?', [$u['id']]);
                 unset($_SESSION['login_attempts']);
                 if (password_needs_rehash($u['password_hash'], PASSWORD_DEFAULT)) {
                     q('UPDATE users SET password_hash = ? WHERE id = ?', [password_hash($_POST['password'], PASSWORD_DEFAULT), $u['id']]);
@@ -165,6 +211,7 @@ function admin_posts(): void
     $s = trim((string)($_GET['s'] ?? ''));
     $where = ['1=1'];
     $params = [];
+    if (!can('posts.all')) { $where[] = 'p.author_id = ?'; $params[] = admin_user()['id']; }
     if ($type) { $where[] = 'p.type = ?'; $params[] = $type; }
     if ($status) { $where[] = 'p.status = ?'; $params[] = $status; }
     if ($s !== '') { $where[] = '(p.title LIKE ? OR p.product_name LIKE ?)'; $params[] = "%$s%"; $params[] = "%$s%"; }
@@ -172,9 +219,9 @@ function admin_posts(): void
     $page = current_page();
     $w = implode(' AND ', $where);
     $total = (int)val("SELECT COUNT(*) FROM posts p WHERE $w", $params);
-    $list = rows("SELECT p.id, p.title, p.slug, p.type, p.status, p.featured, p.rating, p.views, p.published_at, p.updated_at, c.name AS category_name,
+    $list = rows("SELECT p.id, p.title, p.slug, p.type, p.status, p.featured, p.rating, p.views, p.published_at, p.updated_at, c.name AS category_name, u.name AS author_name,
                     (SELECT COUNT(*) FROM comments cm WHERE cm.post_id = p.id AND cm.status = 'approved') AS comment_count
-                  FROM posts p LEFT JOIN categories c ON c.id = p.category_id
+                  FROM posts p LEFT JOIN categories c ON c.id = p.category_id LEFT JOIN users u ON u.id = p.author_id
                   WHERE $w ORDER BY p.updated_at DESC LIMIT $per OFFSET " . (($page - 1) * $per), $params);
 
     admin_view('posts', [
@@ -191,6 +238,10 @@ function admin_edit(): void
     $post = $id ? row('SELECT * FROM posts WHERE id = ?', [$id]) : null;
     if ($id && !$post) {
         flash('Post not found.', 'error');
+        redirect(aurl('posts'));
+    }
+    if ($post && !can('posts.all') && (int)$post['author_id'] !== (int)$user['id']) {
+        flash('You can only edit your own posts.', 'error');
         redirect(aurl('posts'));
     }
     $errors = [];
@@ -224,6 +275,13 @@ function admin_edit(): void
             'published_at'     => input('published_at'),
         ];
 
+        if (!can('posts.publish')) {
+            // Authors write drafts; an editor/admin publishes. Keep the current state of their existing posts.
+            $d['status'] = $post['status'] ?? 'draft';
+            $d['featured'] = (int)($post['featured'] ?? 0);
+            if ($d['status'] === 'published') $d['published_at'] = (string)$post['published_at'];
+        }
+        if (!can('admin') && $d['type'] === 'page') $d['type'] = $post['type'] ?? 'article';
         if ($d['title'] === '') $errors[] = 'Title is required.';
         if ($d['affiliate_url'] && !preg_match('~^https?://~i', $d['affiliate_url'])) $errors[] = 'Affiliate link must start with http:// or https://';
         if ($d['type'] === 'page') { $d['category_id'] = null; }
@@ -282,7 +340,12 @@ function admin_edit(): void
 function admin_delete(): void
 {
     if (is_post()) {
-        q('DELETE FROM posts WHERE id = ?', [(int)($_POST['id'] ?? 0)]);
+        $id = (int)($_POST['id'] ?? 0);
+        if (can('posts.all')) {
+            q('DELETE FROM posts WHERE id = ?', [$id]);
+        } else {
+            q("DELETE FROM posts WHERE id = ? AND author_id = ? AND status = 'draft'", [$id, admin_user()['id']]);
+        }
         flash('Post deleted.');
     }
     redirect(aurl('posts'));
@@ -576,4 +639,165 @@ function ping_indexnow(array $urls): void
     ]);
     curl_exec($ch);
     curl_close($ch);
+}
+
+/* ================= Users ================= */
+
+function admin_users(): void
+{
+    if (is_post() && ($_POST['do'] ?? '') === 'delete') {
+        $id = (int)$_POST['id'];
+        $me = admin_user();
+        $target = row('SELECT id, role FROM users WHERE id = ?', [$id]);
+        if (!$target || $id === (int)$me['id']) {
+            flash('You cannot delete your own account.', 'error');
+        } elseif ($target['role'] === 'admin' && (int)val("SELECT COUNT(*) FROM users WHERE role = 'admin' AND is_active = 1") <= 1) {
+            flash('At least one admin must remain.', 'error');
+        } else {
+            q('UPDATE posts SET author_id = ? WHERE author_id = ?', [$me['id'], $id]); // keep their posts
+            q('DELETE FROM users WHERE id = ?', [$id]);
+            flash('User deleted. Their posts were moved to you.');
+        }
+        redirect(aurl('users'));
+    }
+    admin_view('users', [
+        'title' => 'Users & roles',
+        'list'  => rows("SELECT u.*, (SELECT COUNT(*) FROM posts p WHERE p.author_id = u.id AND p.type <> 'page') AS posts FROM users u ORDER BY FIELD(role,'admin','editor','author'), name"),
+    ]);
+}
+
+function admin_user_edit(): void
+{
+    $id = (int)($_GET['id'] ?? 0);
+    $u = $id ? row('SELECT * FROM users WHERE id = ?', [$id]) : null;
+    if ($id && !$u) redirect(aurl('users'));
+    $errors = [];
+    if (is_post()) {
+        $d = [
+            'name'      => mb_substr(input('name'), 0, 100),
+            'email'     => input('email'),
+            'role'      => array_key_exists(input('role'), ROLE_PERMS) ? input('role') : 'author',
+            'job_title' => mb_substr(input('job_title'), 0, 150) ?: null,
+            'is_active' => isset($_POST['is_active']) ? 1 : 0,
+        ];
+        $pass = (string)($_POST['password'] ?? '');
+        if ($d['name'] === '') $errors[] = 'Name is required.';
+        if (!filter_var($d['email'], FILTER_VALIDATE_EMAIL)) $errors[] = 'Valid email is required.';
+        if (row('SELECT id FROM users WHERE email = ? AND id <> ?', [$d['email'], $id])) $errors[] = 'Another user already has that email.';
+        if (!$id && strlen($pass) < 8) $errors[] = 'Password must be at least 8 characters.';
+        if ($id && $pass !== '' && strlen($pass) < 8) $errors[] = 'New password must be at least 8 characters.';
+        if ($id === (int)admin_user()['id'] && ($d['role'] !== 'admin' || !$d['is_active'])) {
+            $errors[] = 'You cannot remove your own admin access or deactivate yourself.';
+        }
+        if (!$errors) {
+            if ($id) {
+                q('UPDATE users SET name=?, email=?, role=?, job_title=?, is_active=? WHERE id=?', [...array_values($d), $id]);
+                if ($pass !== '') q('UPDATE users SET password_hash = ? WHERE id = ?', [password_hash($pass, PASSWORD_DEFAULT), $id]);
+                flash('User updated ✓');
+            } else {
+                q('INSERT INTO users (name, email, role, job_title, is_active, password_hash, slug) VALUES (?,?,?,?,?,?,?)',
+                    [...array_values($d), password_hash($pass, PASSWORD_DEFAULT), unique_slug('users', slugify($d['name']))]);
+                flash('User created ✓ Share the email and password with them. They log in at ' . abs_url('admin/'));
+            }
+            redirect(aurl('users'));
+        }
+        $u = array_merge($u ?? [], $d);
+    }
+    admin_view('user_edit', ['title' => $id ? 'Edit user' : 'Add user', 'u' => $u ?? ['role' => 'author', 'is_active' => 1], 'errors' => $errors]);
+}
+
+/* ================= Site content (CMS) ================= */
+
+function admin_content(): void
+{
+    if (is_post()) {
+        if (($_POST['do'] ?? '') === 'reset') {
+            q("DELETE FROM settings WHERE k LIKE 'content\\_%'");
+            settings_all(true);
+            flash('Site content reset to defaults.');
+            redirect(aurl('content'));
+        }
+        foreach (array_keys(CONTENT_DEFAULTS) as $k) {
+            if ($k === 'newsletter_on') {
+                save_setting('content_newsletter_on', isset($_POST['newsletter_on']) ? '1' : '0');
+                continue;
+            }
+            save_setting('content_' . $k, str_replace("\r\n", "\n", (string)($_POST[$k] ?? '')));
+        }
+        flash('Site content saved ✓ — changes are live.');
+        redirect(aurl('content'));
+    }
+    admin_view('content', ['title' => 'Site content']);
+}
+
+/* ================= Custom code ================= */
+
+function admin_code(): void
+{
+    if (is_post()) {
+        foreach (['code_head', 'code_body_start', 'code_footer'] as $k) {
+            save_setting($k, str_replace("\r\n", "\n", (string)($_POST[$k] ?? '')));
+        }
+        flash('Code saved ✓ — it is now on every public page.');
+        redirect(aurl('code'));
+    }
+    admin_view('code', ['title' => 'Custom code (header / body / footer)']);
+}
+
+/* ================= Analytics ================= */
+
+function admin_analytics(): void
+{
+    $days = in_array((int)($_GET['days'] ?? 30), [1, 7, 30, 90, 365], true) ? (int)($_GET['days'] ?? 30) : 30;
+    admin_view('analytics', [
+        'title'  => 'Analytics',
+        'r'      => analytics_report($days),
+        'google' => google_connected() ? google_dashboard_data($days) : null,
+    ]);
+}
+
+/* ================= Google connect ================= */
+
+function admin_google(): void
+{
+    $test = null;
+    if (is_post()) {
+        $do = $_POST['do'] ?? 'save';
+        if ($do === 'disconnect') {
+            foreach (['google_sa_json', 'google_token_cache', 'google_cache_7', 'google_cache_30', 'google_cache_90', 'google_cache_28'] as $k) save_setting($k, '');
+            flash('Google disconnected.');
+            redirect(aurl('google'));
+        }
+        if ($do === 'save') {
+            $json = trim((string)($_POST['google_sa_json'] ?? ''));
+            if ($json !== '') {
+                $parsed = json_decode($json, true);
+                if (!is_array($parsed) || ($parsed['type'] ?? '') !== 'service_account' || empty($parsed['private_key'])) {
+                    flash('That does not look like a service-account JSON key (it should contain "type": "service_account").', 'error');
+                    redirect(aurl('google'));
+                }
+                save_setting('google_sa_json', $json);
+                save_setting('google_token_cache', '');
+            }
+            $gsc = input('gsc_property');
+            if ($gsc !== '' && !preg_match('~^(sc-domain:[a-z0-9.-]+|https?://.+/)$~i', $gsc)) {
+                flash('Search Console property should look like sc-domain:mycustomerguide.com or https://mycustomerguide.com/', 'error');
+                redirect(aurl('google'));
+            }
+            save_setting('gsc_property', $gsc);
+            save_setting('ga4_property_id', preg_replace('~\D~', '', input('ga4_property_id')));
+            foreach ([7, 30, 90, 28] as $d) save_setting('google_cache_' . $d, '');
+            flash('Saved ✓ — use “Test connection” to check it works.');
+            redirect(aurl('google'));
+        }
+        if ($do === 'test') {
+            $test = google_dashboard_data(30, true);
+        }
+    }
+    $sa = google_sa();
+    admin_view('google', [
+        'title' => 'Connect Google Search Console & Analytics',
+        'sa'    => $sa,
+        'test'  => $test,
+    ]);
 }

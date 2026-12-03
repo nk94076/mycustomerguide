@@ -46,7 +46,7 @@ if (!$error && !$installed && ($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
             }
 
             run_migrations();
-            q('INSERT INTO users (name, email, password_hash, slug, job_title) VALUES (?,?,?,?,?)',
+            q("INSERT INTO users (name, email, password_hash, slug, job_title, role) VALUES (?,?,?,?,?, 'admin')",
                 [$name, $email, password_hash($pass, PASSWORD_DEFAULT), slugify($name), 'Founder & Lead Reviewer']);
             $uid = (int)db()->lastInsertId();
 

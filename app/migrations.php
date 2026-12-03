@@ -6,7 +6,7 @@ declare(strict_types=1);
  * Runs automatically on admin page loads (cheap check of one settings row).
  */
 
-const SCHEMA_VERSION = 2;
+const SCHEMA_VERSION = 3;
 
 function run_migrations(): void
 {
@@ -53,6 +53,39 @@ function run_migrations(): void
         if (!val("SELECT v FROM settings WHERE k = 'indexnow_key'")) {
             save_setting('indexnow_key', bin2hex(random_bytes(16)));
         }
+    }
+
+    if ($current < 3) {
+        $add('users', 'role', "ENUM('admin','editor','author') NOT NULL DEFAULT 'author'");
+        $add('users', 'is_active', 'TINYINT(1) NOT NULL DEFAULT 1');
+        $add('users', 'last_login', 'DATETIME NULL');
+        // Everyone who existed before roles were introduced was the site owner.
+        if ((int)val("SELECT COUNT(*) FROM users WHERE role = 'admin'") === 0) {
+            db()->exec("UPDATE users SET role = 'admin'");
+        }
+        db()->exec("CREATE TABLE IF NOT EXISTS pageviews (
+            id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+            day DATE NOT NULL,
+            ts DATETIME NOT NULL,
+            path VARCHAR(255) NOT NULL,
+            post_id INT UNSIGNED NULL,
+            visitor CHAR(16) NOT NULL,
+            is_new_visit TINYINT(1) NOT NULL DEFAULT 0,
+            channel VARCHAR(30) NOT NULL DEFAULT 'Direct',
+            source VARCHAR(60) NULL,
+            referrer_host VARCHAR(190) NULL,
+            utm_source VARCHAR(100) NULL,
+            utm_medium VARCHAR(100) NULL,
+            utm_campaign VARCHAR(150) NULL,
+            device VARCHAR(10) NULL,
+            browser VARCHAR(20) NULL,
+            os VARCHAR(20) NULL,
+            country CHAR(2) NULL,
+            KEY idx_day (day),
+            KEY idx_ts (ts),
+            KEY idx_path_day (path(100), day),
+            KEY idx_visitor_day (visitor, day)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
     }
 
     save_setting('schema_version', (string)SCHEMA_VERSION);

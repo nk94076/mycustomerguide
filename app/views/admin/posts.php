@@ -27,7 +27,7 @@
         <td>
           <a class="a-title" href="<?= aurl('edit', ['id' => $p['id']]) ?>"><?= e($p['title']) ?></a>
           <?php if ($p['featured']): ?><span class="a-pill s-featured">★ featured</span><?php endif; ?>
-          <div class="a-sub">/<?= e($p['slug']) ?>/ · 💬 <?= (int)$p['comment_count'] ?></div>
+          <div class="a-sub">/<?= e($p['slug']) ?>/ · 💬 <?= (int)$p['comment_count'] ?> · ✍️ <?= e($p['author_name'] ?? '—') ?></div>
         </td>
         <td><span class="a-pill t-<?= e($p['type']) ?>"><?= e($p['type']) ?></span></td>
         <td><?= e($p['category_name'] ?? '—') ?></td>
@@ -38,10 +38,10 @@
         <td class="a-nowrap"><?= e(nice_date($p['updated_at'])) ?></td>
         <td class="a-actions">
           <?php if ($p['status'] === 'published'): ?><a href="/<?= e($p['slug']) ?>/" target="_blank" title="View">↗</a><?php endif; ?>
-          <form method="post" action="<?= aurl('delete') ?>" onsubmit="return confirm('Delete “<?= e(addslashes($p['title'])) ?>”? This cannot be undone.')">
+          <?php if (can('posts.all') || $p['status'] === 'draft'): ?><form method="post" action="<?= aurl('delete') ?>" onsubmit="return confirm('Delete “<?= e(addslashes($p['title'])) ?>”? This cannot be undone.')">
             <?= csrf_field() ?><input type="hidden" name="id" value="<?= (int)$p['id'] ?>">
             <button type="submit" class="a-link-danger" title="Delete">🗑</button>
-          </form>
+          </form><?php endif; ?>
         </td>
       </tr>
     <?php endforeach; ?>

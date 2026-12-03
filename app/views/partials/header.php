@@ -45,8 +45,10 @@ $cats = all_categories();
 <script async src="https://www.googletagmanager.com/gtag/js?id=<?= e($ga) ?>"></script>
 <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('js',new Date());gtag('config','<?= e($ga) ?>');</script>
 <?php endif; ?>
+<?= setting('code_head') /* admin-supplied custom code */ ?>
 </head>
 <body>
+<?= setting('code_body_start') ?>
 <a class="skip-link" href="#main">Skip to content</a>
 <header class="site-header" id="top">
   <div class="container header-inner">
@@ -58,9 +60,8 @@ $cats = all_categories();
     </a>
 
     <nav class="main-nav" id="main-nav" aria-label="Main">
-      <a href="/"<?= $active('/') ?>>Home</a>
-      <a href="/reviews/"<?= $active('/reviews') ?>>Reviews</a>
-      <a href="/blog/"<?= $active('/blog') ?>>Buying Guides</a>
+      <?php foreach (menu_items('menu_header') as $item): ?>
+        <?php if (($item['token'] ?? '') === 'categories'): ?>
       <div class="nav-dropdown">
         <button type="button" class="nav-drop-btn<?= str_starts_with($path, '/category') ? ' active' : '' ?>" aria-expanded="false">Categories <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5l3 3 3-3" stroke="currentColor" stroke-width="1.6" fill="none" stroke-linecap="round"/></svg></button>
         <div class="nav-drop-menu">
@@ -70,8 +71,10 @@ $cats = all_categories();
           <a href="/categories/" class="all">View all categories →</a>
         </div>
       </div>
-      <a href="/about/"<?= $active('/about') ?>>About</a>
-      <a href="/contact/"<?= $active('/contact') ?>>Contact</a>
+        <?php else: $ext = preg_match('~^https?://~i', $item['url']); ?>
+      <a href="<?= e($item['url']) ?>"<?= $ext ? ' target="_blank" rel="noopener"' : $active(rtrim($item['url'], '/') ?: '/') ?>><?= e($item['label']) ?></a>
+        <?php endif; ?>
+      <?php endforeach; ?>
     </nav>
 
     <div class="header-actions">

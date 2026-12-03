@@ -14,6 +14,8 @@ if (!is_file($configFile)) {
 $GLOBALS['CONFIG'] = require $configFile;
 require APP . '/helpers.php';
 require APP . '/migrations.php';
+require APP . '/analytics.php';
+require APP . '/google.php';
 
 date_default_timezone_set(config('timezone', 'Asia/Kolkata'));
 

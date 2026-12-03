@@ -375,7 +375,17 @@ function verify_csrf(): void
 
 function client_ip(): string
 {
-    return substr((string)($_SERVER['HTTP_CF_CONNECTING_IP'] ?? $_SERVER['REMOTE_ADDR'] ?? ''), 0, 45);
+    $ip = (string)($_SERVER['REMOTE_ADDR'] ?? '');
+    // Behind Varnish / a local proxy (CloudPanel) the real visitor IP is in X-Forwarded-For.
+    $local = $ip === '' || $ip === '::1' || str_starts_with($ip, '127.') || str_starts_with($ip, '10.') || str_starts_with($ip, '192.168.') || str_starts_with($ip, '172.');
+    if (!empty($_SERVER['HTTP_CF_CONNECTING_IP'])) {
+        $ip = (string)$_SERVER['HTTP_CF_CONNECTING_IP'];
+    } elseif ($local && !empty($_SERVER['HTTP_X_FORWARDED_FOR'])) {
+        $ip = trim(explode(',', (string)$_SERVER['HTTP_X_FORWARDED_FOR'])[0]);
+    } elseif ($local && !empty($_SERVER['HTTP_X_REAL_IP'])) {
+        $ip = (string)$_SERVER['HTTP_X_REAL_IP'];
+    }
+    return substr($ip, 0, 45);
 }
 
 /* ---------- Uploads ---------- */
@@ -501,4 +511,55 @@ function faq_list(?string $text): array
     }
     if ($cur && $cur['a'] !== '') $faqs[] = $cur;
     return $faqs;
+}
+
+/* ---------- Editable site content (Admin → Site content) ---------- */
+
+const CONTENT_DEFAULTS = [
+    'hero_eyebrow'      => '✔ Independent & unbiased',
+    'hero_title'        => 'Buy smarter with *honest reviews* & expert buying guides',
+    'hero_text'         => "We research, test and compare products so you don't waste money. Clear ratings, real pros & cons, and the best price — all in one place.",
+    'hero_placeholder'  => 'Search e.g. earbuds, air fryer, sunscreen…',
+    'trust_3'           => '100% | reader-supported',
+    'cat_title'         => 'Shop by category',
+    'cat_text'          => "Find reviews and guides for what you're buying.",
+    'howwe_title'       => 'How we review',
+    'howwe_items'       => "We research specs, prices & real-user feedback\nWe compare against top alternatives\nBrands never pay for ratings\nWe update reviews when prices change",
+    'newsletter_title'  => 'Get the best deals & reviews in your inbox',
+    'newsletter_text'   => 'One short email a week. New reviews, price drops and buying tips — no spam.',
+    'newsletter_on'     => '1',
+    'footer_about'      => '',
+    'footer_copyright'  => '© {year} {site}. All rights reserved.',
+    'menu_header'       => "Home | /\nReviews | /reviews/\nBuying Guides | /blog/\n[categories]\nAbout | /about/\nContact | /contact/",
+    'menu_explore'      => "Latest Reviews | /reviews/\nBuying Guides | /blog/\nAll Categories | /categories/\nRSS Feed | /feed",
+    'menu_company'      => '',
+];
+
+function content(string $key): string
+{
+    $v = setting('content_' . $key, null);
+    return $v !== null ? (string)$v : (CONTENT_DEFAULTS[$key] ?? '');
+}
+
+/** "Label | /url" lines → [['label'=>…, 'url'=>…], …]; "[categories]" is kept as a token. */
+function menu_items(string $key): array
+{
+    $items = [];
+    foreach (lines(content($key)) as $line) {
+        if (strtolower($line) === '[categories]') {
+            $items[] = ['token' => 'categories'];
+            continue;
+        }
+        $parts = array_map('trim', explode('|', $line, 2));
+        if (count($parts) === 2 && $parts[0] !== '' && $parts[1] !== '') {
+            $items[] = ['label' => $parts[0], 'url' => $parts[1]];
+        }
+    }
+    return $items;
+}
+
+/** "*word*" in a title → gradient highlight. Escapes everything else. */
+function highlight(string $text): string
+{
+    return preg_replace('~\*(.+?)\*~u', '<span class="grad">$1</span>', e($text));
 }
