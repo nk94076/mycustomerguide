@@ -1,0 +1,14 @@
+# Secrets — never commit
+config/config.php
+.env
+
+# User uploads live only on the server
+public/uploads/*
+!public/uploads/.gitkeep
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.log

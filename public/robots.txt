@@ -1,0 +1,6 @@
+User-agent: *
+Disallow: /admin/
+Disallow: /search
+Disallow: /install.php
+
+Sitemap: https://mycustomerguide.com/sitemap.xml
