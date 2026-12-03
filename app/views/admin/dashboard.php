@@ -1,3 +1,17 @@
+<?php if (($demo = demo_count()) > 0): ?>
+<div class="a-banner">
+  <div><b>⚠️ <?= $demo ?> demo posts are still live.</b> They use sample products and sample reader reviews — delete them before Google indexes your site.</div>
+  <form method="post" action="<?= aurl('remove_demo') ?>" onsubmit="return confirm('Delete all demo reviews, guides and their comments? Your own posts and pages stay.')">
+    <?= csrf_field() ?><button class="a-btn a-btn-danger" type="submit">🗑 Delete demo content</button>
+  </form>
+</div>
+<?php endif; ?>
+<?php if (!setting('google_verification') || !setting('ga4_id', config('ga4_id'))): ?>
+<div class="a-banner" style="background:#eef2ff;border-color:#c7d2fe;color:#312e81">
+  <div><b>🔍 SEO setup pending:</b> <?= !setting('google_verification') ? 'Search Console not verified. ' : '' ?><?= !setting('ga4_id', config('ga4_id')) ? 'GA4 not connected.' : '' ?></div>
+  <a class="a-btn" href="<?= aurl('settings') ?>">Open Settings →</a>
+</div>
+<?php endif; ?>
 <div class="a-stats">
   <a class="a-stat" href="<?= aurl('posts', ['type' => 'review']) ?>"><b><?= $stats['reviews'] ?></b><span>Reviews</span></a>
   <a class="a-stat" href="<?= aurl('posts', ['type' => 'article']) ?>"><b><?= $stats['articles'] ?></b><span>Guides / articles</span></a>

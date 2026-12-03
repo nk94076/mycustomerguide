@@ -38,6 +38,8 @@ $pubAt = !empty($p['published_at']) ? date('Y-m-d\TH:i', strtotime($p['published
         <label class="a-field">👍 Pros <small>one per line</small><textarea name="pros" rows="5"><?= $v('pros') ?></textarea></label>
         <label class="a-field">👎 Cons <small>one per line</small><textarea name="cons" rows="5"><?= $v('cons') ?></textarea></label>
       </div>
+      <label class="a-field">🛒 More stores <small>one per line as <code>Store | link | price</code> — shows a “Where to buy” table</small><textarea name="offers" rows="3" placeholder="Flipkart | https://fkrt.it/… | ₹1,249&#10;Croma | https://… | ₹1,399"><?= $v('offers') ?></textarea></label>
+      <label class="a-field">🔬 How we tested <small>your real experience — duration, what you checked (big trust signal for Google)</small><textarea name="how_tested" rows="3" placeholder="Used daily for 3 weeks on Android and iPhone; tested battery at 60% volume, calls on a busy road, and gaming latency in BGMI."><?= $v('how_tested') ?></textarea></label>
       <label class="a-field">Specifications <small>one per line as <code>Name: Value</code></small><textarea name="specs" rows="5" placeholder="Battery: 30 hours&#10;Bluetooth: 5.3&#10;Weight: 45 g"><?= $v('specs') ?></textarea></label>
     </div>
 
@@ -51,7 +53,8 @@ $pubAt = !empty($p['published_at']) ? date('Y-m-d\TH:i', strtotime($p['published
         <button type="button" data-wrap="h3" title="Sub-heading">H3</button>
         <button type="button" data-wrap="strong" title="Bold"><b>B</b></button>
         <button type="button" data-wrap="em" title="Italic"><i>I</i></button>
-        <button type="button" data-act="link" title="Link">🔗</button>
+        <button type="button" data-act="link" title="External link">🔗 Link</button>
+        <button type="button" data-act="internal" title="Link to another post on this site">🔁 Internal link</button>
         <button type="button" data-act="ul" title="Bullet list">• List</button>
         <button type="button" data-act="ol" title="Numbered list">1. List</button>
         <button type="button" data-wrap="blockquote" title="Quote">❝</button>
@@ -63,6 +66,14 @@ $pubAt = !empty($p['published_at']) ? date('Y-m-d\TH:i', strtotime($p['published
       <textarea name="content" id="f-content" rows="22" class="a-code" placeholder="Write your content here. HTML is allowed. Use H2 headings — they build the table of contents automatically."><?= e($p['content'] ?? '') ?></textarea>
       <div class="prose-preview" id="f-preview" hidden></div>
       <input type="file" id="ed-file" accept="image/*" hidden>
+      <div class="a-sub" id="link-count" style="margin-top:8px"></div>
+    </div>
+
+    <div class="a-card hide-page">
+      <h2>❓ FAQs <small class="a-sub">shown as an accordion after the content</small></h2>
+      <label class="a-field">Write as <code>Q: question</code> on one line and the answer on the next line(s)
+        <textarea name="faqs" rows="6" placeholder="Q: Is it waterproof?&#10;A: It is IPX5 rated, so it handles sweat and light rain but not swimming.&#10;&#10;Q: Does it support fast charging?&#10;A: Yes — 10 minutes gives about 2 hours of playback."><?= $v('faqs') ?></textarea>
+      </label>
     </div>
 
     <div class="a-card">
@@ -112,9 +123,20 @@ $pubAt = !empty($p['published_at']) ? date('Y-m-d\TH:i', strtotime($p['published
         <img src="<?= $v('image') ?>" alt="" class="a-img-preview">
         <label class="a-check"><input type="checkbox" name="remove_image" value="1"> Remove image</label>
       <?php endif; ?>
-      <label class="a-field">Upload (JPG/PNG/WEBP, max 5 MB)<input type="file" name="image_file" accept="image/jpeg,image/png,image/webp,image/gif"></label>
+      <label class="a-field">Upload (auto-converted to fast WebP)<input type="file" name="image_file" accept="image/jpeg,image/png,image/webp,image/gif"></label>
+      <label class="a-field">Alt text <small>describe the image (SEO + accessibility)</small><input type="text" name="image_alt" value="<?= $v('image_alt') ?>" maxlength="255" placeholder="NovaBeat X2 earbuds in charging case"></label>
       <label class="a-field">…or image URL / path<input type="text" name="image" value="<?= $v('image') ?>" placeholder="/uploads/… or https://…"></label>
       <p class="a-sub">No image? A colourful category placeholder is shown automatically.</p>
     </div>
   </aside>
 </form>
+
+<div class="a-modal" id="link-modal" hidden>
+  <div class="a-modal-box">
+    <h2>🔁 Insert internal link</h2>
+    <p class="a-sub">Linking related reviews and guides helps Google understand your site and keeps readers browsing.</p>
+    <input type="search" id="link-q" placeholder="Search your posts…" autocomplete="off">
+    <div class="a-modal-list" id="link-results"></div>
+    <div class="a-save" style="justify-content:flex-end"><button type="button" class="a-btn" id="link-close">Close</button></div>
+  </div>
+</div>

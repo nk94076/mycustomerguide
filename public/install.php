@@ -45,7 +45,9 @@ if (!$error && !$installed && ($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
                 db()->exec($stmt);
             }
 
-            q('INSERT INTO users (name, email, password_hash) VALUES (?,?,?)', [$name, $email, password_hash($pass, PASSWORD_DEFAULT)]);
+            run_migrations();
+            q('INSERT INTO users (name, email, password_hash, slug, job_title) VALUES (?,?,?,?,?)',
+                [$name, $email, password_hash($pass, PASSWORD_DEFAULT), slugify($name), 'Founder & Lead Reviewer']);
             $uid = (int)db()->lastInsertId();
 
             $seed = require ROOT . '/database/seed.php';
@@ -63,13 +65,14 @@ if (!$error && !$installed && ($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
                 if (row('SELECT id FROM posts WHERE slug = ?', [$p['slug']])) continue;
                 $when = date('Y-m-d H:i:s', strtotime('-' . (int)($p['days_ago'] ?? 30) . ' days'));
                 q('INSERT INTO posts (type, title, slug, excerpt, content, category_id, author_id, status, featured, product_name, rating, price,
-                      affiliate_url, affiliate_label, pros, cons, specs, verdict, published_at, created_at)
-                   VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)', [
+                      affiliate_url, affiliate_label, pros, cons, specs, verdict, offers, how_tested, faqs, published_at, created_at)
+                   VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)', [
                     $p['type'], $p['title'], $p['slug'], $p['excerpt'] ?? null, $p['content'],
                     isset($p['cat']) ? ($catIds[$p['cat']] ?? null) : null, $uid, 'published', (int)($p['featured'] ?? 0),
                     $p['product_name'] ?? null, $p['rating'] ?? null, $p['price'] ?? null,
                     $p['affiliate_url'] ?? null, $p['affiliate_label'] ?? null,
-                    $p['pros'] ?? null, $p['cons'] ?? null, $p['specs'] ?? null, $p['verdict'] ?? null, $when, $when,
+                    $p['pros'] ?? null, $p['cons'] ?? null, $p['specs'] ?? null, $p['verdict'] ?? null,
+                    $p['offers'] ?? null, $p['how_tested'] ?? null, $p['faqs'] ?? null, $when, $when,
                 ]);
             }
 

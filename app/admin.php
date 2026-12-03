@@ -60,6 +60,7 @@ function input(string $key, string $default = ''): string
 
 function admin_route(string $action): void
 {
+    ensure_schema();
     $public = ['login'];
     if (!in_array($action, $public, true)) {
         require_admin();
@@ -81,6 +82,9 @@ function admin_route(string $action): void
         case 'subscribers': admin_subscribers(); break;
         case 'upload':      admin_upload(); break;
         case 'profile':     admin_profile(); break;
+        case 'settings':    admin_settings(); break;
+        case 'link_search': admin_link_search(); break;
+        case 'remove_demo': admin_remove_demo(); break;
         default:
             http_response_code(404);
             admin_view('notfound');
@@ -211,6 +215,10 @@ function admin_edit(): void
             'cons'             => input('cons') ?: null,
             'specs'            => input('specs') ?: null,
             'verdict'          => input('verdict') ?: null,
+            'offers'           => input('offers') ?: null,
+            'faqs'             => input('faqs') ?: null,
+            'how_tested'       => input('how_tested') ?: null,
+            'image_alt'        => mb_substr(input('image_alt'), 0, 255) ?: null,
             'meta_title'       => input('meta_title') ?: null,
             'meta_description' => input('meta_description') ?: null,
             'published_at'     => input('published_at'),
@@ -253,6 +261,9 @@ function admin_edit(): void
                 q("INSERT INTO posts ($cols) VALUES ($marks)", array_values($d));
                 $id = (int)db()->lastInsertId();
                 flash('Created ✓');
+            }
+            if ($d['status'] === 'published' && strtotime($d['published_at']) <= time()) {
+                ping_indexnow([abs_url($d['slug'] . '/')]);
             }
             redirect(aurl('edit', ['id' => $id]));
         }
@@ -413,6 +424,20 @@ function admin_profile(): void
         $name = mb_substr(input('name'), 0, 100);
         $email = input('email');
         $bio = input('bio');
+        $extra = [
+            'job_title' => mb_substr(input('job_title'), 0, 150) ?: null,
+            'expertise' => input('expertise') ?: null,
+            'social'    => implode("\n", array_filter(lines(input('social')), fn($u) => preg_match('~^https?://~i', $u))) ?: null,
+            'slug'      => unique_slug('users', slugify(input('slug') ?: $name), (int)$user['id']),
+        ];
+        if (!empty($_FILES['avatar_file']['name'])) {
+            try {
+                $extra['avatar'] = save_upload($_FILES['avatar_file'], 600);
+            } catch (RuntimeException $ex) {
+                $errors[] = $ex->getMessage();
+            }
+        }
+        if (isset($_POST['remove_avatar'])) $extra['avatar'] = null;
         if ($name === '') $errors[] = 'Name is required.';
         if (!filter_var($email, FILTER_VALIDATE_EMAIL)) $errors[] = 'Valid email is required.';
         if (row('SELECT id FROM users WHERE email = ? AND id <> ?', [$email, $user['id']])) $errors[] = 'Another user already has that email.';
@@ -424,6 +449,8 @@ function admin_profile(): void
         }
         if (!$errors) {
             q('UPDATE users SET name = ?, email = ?, bio = ? WHERE id = ?', [$name, $email, $bio ?: null, $user['id']]);
+            $sets = implode(', ', array_map(fn($k) => "`$k` = ?", array_keys($extra)));
+            q("UPDATE users SET $sets WHERE id = ?", [...array_values($extra), $user['id']]);
             if ($newPass !== '') {
                 q('UPDATE users SET password_hash = ? WHERE id = ?', [password_hash($newPass, PASSWORD_DEFAULT), $user['id']]);
             }
@@ -431,5 +458,122 @@ function admin_profile(): void
             redirect(aurl('profile'));
         }
     }
-    admin_view('profile', ['title' => 'My profile', 'errors' => $errors, 'me' => $user]);
+    admin_view('profile', ['title' => 'Author profile', 'errors' => $errors, 'me' => row('SELECT * FROM users WHERE id = ?', [$user['id']])]);
+}
+
+/* ================= Settings ================= */
+
+const SETTING_FIELDS = [
+    'site_name', 'site_tagline', 'site_description', 'site_email',
+    'ga4_id', 'google_verification', 'bing_verification',
+    'social_facebook', 'social_instagram', 'social_twitter', 'social_youtube', 'social_linkedin', 'social_pinterest',
+    'moderate_comments', 'indexnow_enabled', 'disclosure_text',
+];
+
+function admin_settings(): void
+{
+    $errors = [];
+    if (is_post()) {
+        foreach (SETTING_FIELDS as $f) {
+            $v = in_array($f, ['moderate_comments', 'indexnow_enabled'], true) ? (isset($_POST[$f]) ? '1' : '0') : input($f);
+            if (str_starts_with($f, 'social_') && $v !== '' && !preg_match('~^https?://~i', $v)) {
+                $errors[] = 'Social links must start with https:// (' . substr($f, 7) . ')';
+                continue;
+            }
+            if ($f === 'ga4_id' && $v !== '' && !preg_match('/^G-[A-Z0-9]+$/i', $v)) {
+                $errors[] = 'GA4 ID looks like G-XXXXXXXXXX';
+                continue;
+            }
+            // People often paste the whole <meta> tag — keep just the content value.
+            if (in_array($f, ['google_verification', 'bing_verification'], true) && preg_match('~content="([^"]+)"~', $v, $m)) {
+                $v = $m[1];
+            }
+            save_setting($f, $v);
+        }
+        if (!$errors) {
+            flash('Settings saved ✓');
+            redirect(aurl('settings'));
+        }
+    }
+    $vals = [];
+    foreach (SETTING_FIELDS as $f) {
+        $vals[$f] = setting($f, '');
+    }
+    // Show config.php values as defaults the first time.
+    foreach (['name', 'tagline', 'description', 'email'] as $k) {
+        if ($vals['site_' . $k] === '') $vals['site_' . $k] = (string)config('site.' . $k, '');
+    }
+    if ($vals['ga4_id'] === '') $vals['ga4_id'] = (string)config('ga4_id', '');
+    if (setting('moderate_comments', null) === null) $vals['moderate_comments'] = config('moderate_comments', true) ? '1' : '0';
+    if (setting('indexnow_enabled', null) === null) $vals['indexnow_enabled'] = '1';
+
+    admin_view('settings', ['title' => 'Site settings & SEO', 'v' => $vals, 'errors' => $errors]);
+}
+
+/* ================= Internal link search (editor) ================= */
+
+function admin_link_search(): void
+{
+    header('Content-Type: application/json');
+    $term = trim((string)($_GET['q'] ?? ''));
+    $params = [];
+    $where = "status = 'published' AND type <> 'page'";
+    if ($term !== '') {
+        $where .= ' AND (title LIKE ? OR product_name LIKE ?)';
+        $params = ["%$term%", "%$term%"];
+    }
+    $list = rows("SELECT title, slug, type FROM posts WHERE $where ORDER BY published_at DESC LIMIT 12", $params);
+    echo json_encode(array_map(fn($r) => ['title' => $r['title'], 'url' => '/' . $r['slug'] . '/', 'type' => $r['type']], $list));
+}
+
+/* ================= Demo content ================= */
+
+function demo_slugs(): array
+{
+    $seed = require ROOT . '/database/seed.php';
+    return array_values(array_map(fn($p) => $p['slug'], array_filter($seed['posts'], fn($p) => $p['type'] !== 'page')));
+}
+
+function demo_count(): int
+{
+    $slugs = demo_slugs();
+    if (!$slugs) return 0;
+    return (int)val('SELECT COUNT(*) FROM posts WHERE slug IN (' . implode(',', array_fill(0, count($slugs), '?')) . ')', $slugs);
+}
+
+function admin_remove_demo(): void
+{
+    if (is_post()) {
+        $slugs = demo_slugs();
+        $n = q('DELETE FROM posts WHERE slug IN (' . implode(',', array_fill(0, count($slugs), '?')) . ')', $slugs)->rowCount();
+        flash("Removed $n demo posts (and their demo comments). Your own posts are untouched.");
+    }
+    redirect(aurl('dashboard'));
+}
+
+/* ================= IndexNow (Bing, Yandex…) ================= */
+
+function ping_indexnow(array $urls): void
+{
+    $key = setting('indexnow_key');
+    $host = parse_url(site('url'), PHP_URL_HOST);
+    if (!$key || setting('indexnow_enabled', '1') !== '1' || !$host || in_array($host, ['localhost', '127.0.0.1'], true) || !function_exists('curl_init')) {
+        return;
+    }
+    $ch = curl_init('https://api.indexnow.org/indexnow');
+    curl_setopt_array($ch, [
+        CURLOPT_POST           => true,
+        CURLOPT_HTTPHEADER     => ['Content-Type: application/json; charset=utf-8'],
+        CURLOPT_POSTFIELDS     => json_encode([
+            'host'        => $host,
+            'key'         => $key,
+            'keyLocation' => abs_url($key . '.txt'),
+            'urlList'     => array_values($urls),
+        ]),
+        CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_TIMEOUT        => 4,
+        CURLOPT_CONNECTTIMEOUT => 3,
+    ]);
+    curl_exec($ch);
+    curl_close($ch);
 }

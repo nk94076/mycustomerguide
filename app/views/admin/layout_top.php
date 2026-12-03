@@ -9,7 +9,8 @@ $nav = [
     ['comments', '💬', 'Comments', $pendingCount],
     ['messages', '✉️', 'Messages', $unread],
     ['subscribers', '📧', 'Subscribers', 0],
-    ['profile', '👤', 'My profile', 0],
+    ['settings', '⚙️', 'Settings & SEO', 0],
+    ['profile', '👤', 'Author profile', 0],
 ];
 $f = flash();
 ?><!DOCTYPE html>

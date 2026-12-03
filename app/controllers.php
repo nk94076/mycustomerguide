@@ -24,7 +24,7 @@ function home_page(): void
             'title'       => site('name') . ' — ' . site('tagline'),
             'description' => site('description'),
             'canonical'   => abs_url(),
-            'schema'      => [[
+            'schema'      => [organization_schema(), [
                 '@context' => 'https://schema.org',
                 '@type'    => 'WebSite',
                 'name'     => site('name'),
@@ -236,7 +236,7 @@ function handle_comment(array $post): array
         return [$errors, $old];
     }
 
-    $status = config('moderate_comments', true) ? 'pending' : 'approved';
+    $status = setting('moderate_comments', config('moderate_comments', true) ? '1' : '0') === '1' ? 'pending' : 'approved';
     q('INSERT INTO comments (post_id, name, email, rating, body, status, ip) VALUES (?,?,?,?,?,?,?)', [
         $post['id'], $old['name'], $old['email'] ?: null,
         ($old['rating'] >= 1 && $old['rating'] <= 5) ? $old['rating'] : null,
@@ -287,6 +287,56 @@ function subscribe_action(): void
     redirect($back . '?ok=subscribe-error#newsletter');
 }
 
+function author_page(string $slug): void
+{
+    $author = row('SELECT id, name, slug, bio, job_title, avatar, expertise, social FROM users WHERE slug = ?', [$slug]);
+    if (!$author) {
+        not_found();
+        return;
+    }
+    $per = (int)config('per_page', 12);
+    $page = current_page();
+    $pw = published_where();
+    $total = (int)val("SELECT COUNT(*) FROM posts p WHERE $pw AND p.type <> 'page' AND p.author_id = ?", [$author['id']]);
+    $posts = rows(POST_SELECT . " WHERE $pw AND p.type <> 'page' AND p.author_id = ? ORDER BY p.published_at DESC LIMIT $per OFFSET " . (($page - 1) * $per), [$author['id']]);
+    $stats = row("SELECT SUM(type = 'review') AS reviews, SUM(type = 'article') AS guides FROM posts WHERE status = 'published' AND author_id = ?", [$author['id']]);
+    $canonical = abs_url(author_url($author['slug']));
+    $social = array_values(array_filter(lines($author['social']), fn($u) => preg_match('~^https?://~i', $u)));
+
+    $person = [
+        '@context' => 'https://schema.org',
+        '@type'    => 'ProfilePage',
+        'mainEntity' => array_filter([
+            '@type'       => 'Person',
+            'name'        => $author['name'],
+            'url'         => $canonical,
+            'jobTitle'    => $author['job_title'] ?: null,
+            'description' => $author['bio'] ? excerpt($author['bio'], 300) : null,
+            'image'       => $author['avatar'] ? abs_url($author['avatar']) : null,
+            'knowsAbout'  => lines(str_replace(',', "\n", (string)$author['expertise'])) ?: null,
+            'sameAs'      => $social ?: null,
+            'worksFor'    => ['@type' => 'Organization', 'name' => site('name'), 'url' => abs_url()],
+        ]),
+    ];
+
+    view('author', [
+        'meta' => [
+            'title'       => $author['name'] . ($author['job_title'] ? ', ' . $author['job_title'] : '') . ' | ' . site('name'),
+            'description' => $author['bio'] ? excerpt($author['bio'], 155) : 'Reviews and buying guides by ' . $author['name'] . '.',
+            'canonical'   => $canonical . ($page > 1 ? '?page=' . $page : ''),
+            'image'       => $author['avatar'] ? abs_url($author['avatar']) : null,
+            'type'        => 'profile',
+            'schema'      => [$person, breadcrumb_schema([['Home', abs_url()], [$author['name'], $canonical]])],
+        ],
+        'author'     => $author,
+        'social'     => $social,
+        'posts'      => $posts,
+        'stats'      => $stats,
+        'total'      => $total,
+        'pagination' => pagination($total, $per, $page, author_url($author['slug'])),
+    ]);
+}
+
 function not_found(): void
 {
     http_response_code(404);
@@ -311,6 +361,9 @@ function sitemap(): void
     $out(abs_url('categories/'), null, '0.6');
     foreach (all_categories() as $c) {
         $out(abs_url(category_url($c)), null, '0.7');
+    }
+    foreach (rows("SELECT u.slug FROM users u WHERE u.slug IS NOT NULL AND EXISTS (SELECT 1 FROM posts p WHERE p.author_id = u.id AND p.status = 'published')") as $au) {
+        $out(abs_url(author_url($au['slug'])), null, '0.5');
     }
     foreach ($items as $i) {
         $out(abs_url($i['slug'] . '/'), $i['updated_at'], $i['type'] === 'page' ? '0.3' : '0.8');
@@ -347,7 +400,9 @@ function breadcrumb_schema(array $crumbs): array
 function post_schema(array $post, string $canonical, ?string $image, ?array $userRating): array
 {
     $author = ['@type' => 'Person', 'name' => $post['author_name'] ?: site('name') . ' Team'];
-    $publisher = ['@type' => 'Organization', 'name' => site('name'), 'url' => abs_url()];
+    if (!empty($post['author_slug'])) $author['url'] = abs_url(author_url($post['author_slug']));
+    if (!empty($post['author_job'])) $author['jobTitle'] = $post['author_job'];
+    $publisher = ['@type' => 'Organization', 'name' => site('name'), 'url' => abs_url(), 'logo' => ['@type' => 'ImageObject', 'url' => abs_url('assets/img/logo.png')]];
 
     if ($post['type'] === 'review' && $post['rating'] !== null) {
         $product = [

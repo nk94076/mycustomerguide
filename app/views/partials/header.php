@@ -37,7 +37,11 @@ $cats = all_categories();
 <?php foreach (($meta['schema'] ?? []) as $schema): ?>
 <script type="application/ld+json"><?= json_encode($schema, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?></script>
 <?php endforeach; ?>
-<?php if ($ga = config('ga4_id')): ?>
+<?php if ($gv = setting('google_verification')): ?><meta name="google-site-verification" content="<?= e($gv) ?>">
+<?php endif; ?>
+<?php if ($bv = setting('bing_verification')): ?><meta name="msvalidate.01" content="<?= e($bv) ?>">
+<?php endif; ?>
+<?php if ($ga = setting('ga4_id', config('ga4_id'))): ?>
 <script async src="https://www.googletagmanager.com/gtag/js?id=<?= e($ga) ?>"></script>
 <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('js',new Date());gtag('config','<?= e($ga) ?>');</script>
 <?php endif; ?>

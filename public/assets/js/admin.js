@@ -60,6 +60,8 @@
     } else if (act === 'link') {
       var url = prompt('Link URL (https://…)');
       if (url) insert('<a href="' + url.replace(/"/g, '&quot;') + '">', '</a>', 'link text');
+    } else if (act === 'internal') {
+      openLinkModal();
     } else if (act === 'ul' || act === 'ol') {
       var s = content.selectionStart, e = content.selectionEnd;
       var items = (content.value.slice(s, e) || 'Item one\nItem two').split(/\n/).filter(Boolean)
@@ -100,6 +102,44 @@
       .catch(function () { content.value = content.value.replace(marker, ''); alert('Upload failed'); });
     this.value = '';
   });
+
+  // Internal link picker
+  var modal = $('link-modal'), lq = $('link-q'), lres = $('link-results'), savedSel = [0, 0], timer;
+  function openLinkModal() {
+    savedSel = [content.selectionStart, content.selectionEnd];
+    var sel = content.value.slice(savedSel[0], savedSel[1]);
+    modal.hidden = false; lq.value = sel; lq.focus(); searchLinks();
+  }
+  function searchLinks() {
+    fetch('/admin/?a=link_search&q=' + encodeURIComponent(lq.value), { credentials: 'same-origin' })
+      .then(function (r) { return r.json(); })
+      .then(function (list) {
+        lres.innerHTML = '';
+        if (!list.length) { lres.innerHTML = '<p class="a-sub">No published posts found.</p>'; return; }
+        list.forEach(function (it) {
+          var b = document.createElement('button'); b.type = 'button';
+          var t = document.createElement('span'); t.textContent = it.title;
+          var k = document.createElement('small'); k.textContent = it.type;
+          b.appendChild(t); b.appendChild(k);
+          b.addEventListener('click', function () {
+            var text = content.value.slice(savedSel[0], savedSel[1]) || it.title;
+            content.setRangeText('<a href="' + it.url + '">' + text + '</a>', savedSel[0], savedSel[1], 'end');
+            modal.hidden = true; content.focus(); countLinks();
+          });
+          lres.appendChild(b);
+        });
+      });
+  }
+  lq.addEventListener('input', function () { clearTimeout(timer); timer = setTimeout(searchLinks, 250); });
+  $('link-close').addEventListener('click', function () { modal.hidden = true; });
+  modal.addEventListener('click', function (e) { if (e.target === modal) modal.hidden = true; });
+
+  // Internal link counter (aim for 3–5 per post)
+  function countLinks() {
+    var n = (content.value.match(/<a\s[^>]*href="\/(?!\/)[^"]*"/gi) || []).length;
+    $('link-count').textContent = 'Internal links in this post: ' + n + (n < 3 ? '  — tip: add 3–5 links to related reviews/guides' : ' ✓');
+  }
+  content.addEventListener('input', countLinks); countLinks();
 
   // Write / preview toggle
   var preview = $('f-preview');

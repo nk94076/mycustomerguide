@@ -11,6 +11,11 @@ Custom PHP 8 + MySQL, no framework, no build step. Runs on CloudPanel (Nginx + P
 - Reader reviews / comments with star rating + moderation, contact form, newsletter signup (CSV export)
 - SEO: clean URLs, canonical, Open Graph, `Product`/`Review`/`Article`/`Breadcrumb` schema, `sitemap.xml`, RSS (`/feed`), auto table of contents
 - Admin panel at `/admin/`: posts editor (toolbar, image upload, preview, SEO preview), categories, comments, messages, subscribers, profile
+- **E-E-A-T:** author pages (`/author/name/`) with photo, job title, expertise, socials + `ProfilePage`/`Person` schema, "Reviewed by" byline, author box, "How we tested" box
+- **Where to buy** table (multiple stores), FAQ accordion, image alt text, auto WebP + resize on upload
+- **Settings & SEO** page: GA4, Search Console + Bing verification, social profiles (Organization `sameAs`), IndexNow auto-ping on publish
+- Editor: internal-link picker + internal link counter; one-click "Delete demo content"
+- Database upgrades run automatically after `git pull` (`app/migrations.php`)
 - Spam protection without cookies on public pages (signed form token + honeypot + rate limit), CSRF on admin, safe image uploads
 
 ## Folder layout

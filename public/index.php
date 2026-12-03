@@ -10,6 +10,8 @@ $segments = $path === '' ? [] : explode('/', $path);
 $method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
 
 try {
+    ensure_schema();
+
     switch (true) {
         case $path === '':
             home_page();
@@ -29,6 +31,15 @@ try {
 
         case $segments[0] === 'category' && isset($segments[1]) && count($segments) === 2:
             category_page($segments[1]);
+            break;
+
+        case $segments[0] === 'author' && isset($segments[1]) && count($segments) === 2:
+            author_page($segments[1]);
+            break;
+
+        case $path !== '' && $path === setting('indexnow_key') . '.txt':
+            header('Content-Type: text/plain; charset=utf-8');
+            echo setting('indexnow_key');
             break;
 
         case $path === 'search':

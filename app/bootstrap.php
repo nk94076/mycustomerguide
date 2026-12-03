@@ -13,6 +13,7 @@ if (!is_file($configFile)) {
 }
 $GLOBALS['CONFIG'] = require $configFile;
 require APP . '/helpers.php';
+require APP . '/migrations.php';
 
 date_default_timezone_set(config('timezone', 'Asia/Kolkata'));
 

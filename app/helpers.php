@@ -15,9 +15,55 @@ function config(string $key, $default = null)
     return $value;
 }
 
+/** Settings saved from the admin panel (settings table). */
+function settings_all(bool $reload = false): array
+{
+    static $all = null;
+    if ($all === null || $reload) {
+        try {
+            $all = array_column(rows('SELECT k, v FROM settings'), 'v', 'k');
+        } catch (Throwable $ex) {
+            $all = [];
+        }
+    }
+    return $all;
+}
+
+function setting(string $key, $default = '')
+{
+    $v = settings_all()[$key] ?? null;
+    return ($v === null || $v === '') ? $default : $v;
+}
+
+function save_setting(string $key, string $value): void
+{
+    q('INSERT INTO settings (k, v) VALUES (?, ?) ON DUPLICATE KEY UPDATE v = VALUES(v)', [$key, $value]);
+    settings_all(true);
+}
+
+/** Site info: admin Settings override config.php (except the URL). */
 function site(string $key, $default = '')
 {
+    if ($key === 'social') {
+        $fromDb = [];
+        foreach (['facebook', 'instagram', 'twitter', 'youtube', 'linkedin', 'pinterest'] as $net) {
+            $fromDb[$net] = setting('social_' . $net, config('site.social.' . $net, ''));
+        }
+        return $fromDb;
+    }
+    if ($key !== 'url') {
+        $v = setting('site_' . $key, null);
+        if ($v !== null) return $v;
+    }
     return config('site.' . $key, $default);
+}
+
+function ensure_schema(): void
+{
+    if ((int)setting('schema_version', 0) < SCHEMA_VERSION) {
+        run_migrations();
+        settings_all(true);
+    }
 }
 
 /* ---------- Database ---------- */
@@ -225,7 +271,8 @@ function all_categories(): array
     return $cats;
 }
 
-const POST_SELECT = "SELECT p.*, c.name AS category_name, c.slug AS category_slug, c.icon AS category_icon, c.color AS category_color, u.name AS author_name
+const POST_SELECT = "SELECT p.*, c.name AS category_name, c.slug AS category_slug, c.icon AS category_icon, c.color AS category_color, u.name AS author_name,
+                            u.slug AS author_slug, u.avatar AS author_avatar, u.job_title AS author_job, u.bio AS author_bio, u.social AS author_social
                      FROM posts p
                      LEFT JOIN categories c ON c.id = p.category_id
                      LEFT JOIN users u ON u.id = p.author_id";
@@ -335,15 +382,16 @@ function client_ip(): string
 
 /**
  * Saves an uploaded image to public/uploads/YYYY/MM and returns its public path.
+ * JPG/PNG/WEBP are resized to $maxWidth and converted to WebP (smaller = faster pages).
  * The extension comes from the detected image type, never from the user's file name.
  */
-function save_upload(array $file): string
+function save_upload(array $file, int $maxWidth = 1600): string
 {
     if (($file['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK) {
         throw new RuntimeException('Upload failed (error code ' . ($file['error'] ?? '?') . ').');
     }
-    if ($file['size'] > 5 * 1024 * 1024) {
-        throw new RuntimeException('Image is larger than 5 MB.');
+    if ($file['size'] > 8 * 1024 * 1024) {
+        throw new RuntimeException('Image is larger than 8 MB.');
     }
     $info = @getimagesize($file['tmp_name']);
     $types = [IMAGETYPE_JPEG => 'jpg', IMAGETYPE_PNG => 'png', IMAGETYPE_WEBP => 'webp', IMAGETYPE_GIF => 'gif'];
@@ -354,9 +402,103 @@ function save_upload(array $file): string
     if (!is_dir(PUB . $dir) && !mkdir(PUB . $dir, 0755, true)) {
         throw new RuntimeException('Cannot create uploads folder. Check permissions of public/uploads.');
     }
-    $name = bin2hex(random_bytes(8)) . '.' . $types[$info[2]];
-    if (!move_uploaded_file($file['tmp_name'], PUB . $dir . '/' . $name)) {
+    $base = bin2hex(random_bytes(8));
+
+    // Optimise with GD when available (GIFs are kept as-is to preserve animation).
+    if ($info[2] !== IMAGETYPE_GIF && function_exists('imagewebp')) {
+        $src = match ($info[2]) {
+            IMAGETYPE_JPEG => @imagecreatefromjpeg($file['tmp_name']),
+            IMAGETYPE_PNG  => @imagecreatefrompng($file['tmp_name']),
+            IMAGETYPE_WEBP => @imagecreatefromwebp($file['tmp_name']),
+            default        => false,
+        };
+        if ($src) {
+            if ($info[2] === IMAGETYPE_JPEG && function_exists('exif_read_data')) {
+                $orient = (int)(@exif_read_data($file['tmp_name'])['Orientation'] ?? 1);
+                $rot = [3 => 180, 6 => -90, 8 => 90][$orient] ?? 0;
+                if ($rot) $src = imagerotate($src, $rot, 0);
+            }
+            $w = imagesx($src);
+            $h = imagesy($src);
+            if ($w > $maxWidth) {
+                $nh = (int)round($h * $maxWidth / $w);
+                $dst = imagecreatetruecolor($maxWidth, $nh);
+                imagealphablending($dst, false);
+                imagesavealpha($dst, true);
+                imagecopyresampled($dst, $src, 0, 0, 0, 0, $maxWidth, $nh, $w, $h);
+                imagedestroy($src);
+                $src = $dst;
+            } else {
+                imagepalettetotruecolor($src);
+                imagesavealpha($src, true);
+            }
+            $path = $dir . '/' . $base . '.webp';
+            $ok = imagewebp($src, PUB . $path, 82);
+            imagedestroy($src);
+            if ($ok) return $path;
+        }
+    }
+
+    $path = $dir . '/' . $base . '.' . $types[$info[2]];
+    if (!move_uploaded_file($file['tmp_name'], PUB . $path)) {
         throw new RuntimeException('Could not save the uploaded file.');
     }
-    return $dir . '/' . $name;
+    return $path;
+}
+
+function author_url(?string $slug): ?string
+{
+    return $slug ? url('author/' . $slug . '/') : null;
+}
+
+/** Organization JSON-LD used on the homepage and as publisher. */
+function organization_schema(): array
+{
+    $org = [
+        '@context' => 'https://schema.org',
+        '@type'    => 'Organization',
+        'name'     => site('name'),
+        'url'      => abs_url(),
+        'logo'     => abs_url('assets/img/logo.png'),
+    ];
+    if ($email = site('email')) $org['email'] = $email;
+    $same = array_values(array_filter(site('social')));
+    if ($same) $org['sameAs'] = $same;
+    return $org;
+}
+
+/** Lines like "Amazon | https://… | ₹1,299" → [['store'=>…, 'url'=>…, 'price'=>…], …] */
+function offer_list(array $post): array
+{
+    $out = [];
+    if (!empty($post['affiliate_url'])) {
+        $label = $post['affiliate_label'] ?: 'Check Price';
+        $store = preg_match('~on\s+(.+)$~i', $label, $m) ? $m[1] : (parse_url($post['affiliate_url'], PHP_URL_HOST) ?: 'Store');
+        $out[] = ['store' => preg_replace('~^www\.~', '', (string)$store), 'url' => $post['affiliate_url'], 'price' => (string)$post['price'], 'label' => $label];
+    }
+    foreach (lines($post['offers'] ?? '') as $line) {
+        $parts = array_map('trim', explode('|', $line));
+        if (count($parts) < 2 || !preg_match('~^https?://~i', $parts[1])) continue;
+        $out[] = ['store' => $parts[0], 'url' => $parts[1], 'price' => $parts[2] ?? '', 'label' => 'View on ' . $parts[0]];
+    }
+    return $out;
+}
+
+/** "Q: …" / "A: …" blocks → [['q'=>…, 'a'=>…], …] */
+function faq_list(?string $text): array
+{
+    $faqs = [];
+    $cur = null;
+    foreach (preg_split('/\r?\n/', (string)$text) as $line) {
+        $line = trim($line);
+        if ($line === '') continue;
+        if (preg_match('/^Q[:.]\s*(.+)$/i', $line, $m)) {
+            if ($cur && $cur['a'] !== '') $faqs[] = $cur;
+            $cur = ['q' => $m[1], 'a' => ''];
+        } elseif ($cur) {
+            $cur['a'] = trim($cur['a'] . ' ' . preg_replace('/^A[:.]\s*/i', '', $line));
+        }
+    }
+    if ($cur && $cur['a'] !== '') $faqs[] = $cur;
+    return $faqs;
 }
